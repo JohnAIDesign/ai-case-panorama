@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>AI 落地案例全景图 · 请输入访问密码</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:#0E2A47;color:#E7EEF5;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+     display:flex;align-items:center;justify-content:center}
+.card{width:min(92vw,420px);padding:36px 32px;background:#163A5F;border:1px solid #2b5578;border-radius:14px;
+      box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.brand{font-size:12px;letter-spacing:.18em;color:#3FA7C4;margin-bottom:10px}
+h1{font-size:22px;margin:0 0 6px;font-weight:600}
+p{font-size:13px;color:#9fb6c9;line-height:1.7;margin:0 0 22px}
+input{width:100%;padding:12px 14px;border-radius:8px;border:1px solid #2b5578;background:#0E2A47;
+      color:#E7EEF5;font-size:18px;letter-spacing:.3em;outline:none}
+input:focus{border-color:#3FA7C4}
+button{width:100%;margin-top:14px;padding:12px;border:0;border-radius:8px;background:#F2A900;color:#12202E;
+       font-size:15px;font-weight:600;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+.msg{margin-top:14px;font-size:13px;min-height:20px;color:#ff8a80}
+.hint{margin-top:18px;font-size:12px;color:#6d8aa3}
+#view{position:fixed;inset:0;width:100%;height:100%;border:0;background:#0E2A47;display:none}
+.loading{color:#9fb6c9;font-size:13px;margin-top:12px;display:none}
+</style></head>
+<body>
+<div class="card" id="gate">
+  <div class="brand">AI 修理工 · 案例分享</div>
+  <h1>AI 落地案例全景图</h1>
+  <p>该页面已加密，请输入访问密码后查看。</p>
+  <input id="pw" type="password" inputmode="numeric" placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;" autocomplete="off">
+  <button id="go">进入</button>
+  <div class="msg" id="msg"></div>
+  <div class="loading" id="loading">正在解密…</div>
+  <div class="hint">密码请向分享者索取 · 2019 张强 · AI 修理工</div>
+</div>
+<iframe id="view" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+<script>
+const SALT = enc('ai-fde-case-panorama-2026');
+function enc(s){ return new TextEncoder().encode(s); }
+function b64ToBytes(b64){ const s = atob(b64.trim()); const u = new Uint8Array(s.length); for (let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; }
+async function deriveKey(pw){
+  const base = await crypto.subtle.importKey('raw', enc(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt:SALT, iterations:200000, hash:'SHA-256'},
+    base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+}
+let payloadText = null;
+async function getPayload(){
+  if (payloadText) return payloadText;
+  const r = await fetch('payload.b64', {cache:'force-cache'});
+  if (!r.ok) throw new Error('payload load failed');
+  payloadText = await r.text();
+  return payloadText;
+}
+async function unlock(pw){
+  const b64 = await getPayload();
+  const raw = b64ToBytes(b64);
+  const iv = raw.slice(0,12), ct = raw.slice(12);
+  const key = await deriveKey(pw);
+  const plain = await crypto.subtle.decrypt({name:'AES-GCM', iv}, key, ct);
+  return new TextDecoder('utf-8').decode(plain);
+}
+function show(html){
+  const v = document.getElementById('view');
+  v.srcdoc = html; v.style.display = 'block';
+  document.getElementById('gate').style.display = 'none';
+  document.title = 'AI 落地案例全景图';
+}
+(async function(){
+  const cached = sessionStorage.getItem('fde_pw');
+  if (cached) {
+    try { show(await unlock(cached)); return; } catch(e){ sessionStorage.removeItem('fde_pw'); }
+  }
+  const input = document.getElementById('pw'), btn = document.getElementById('go'), msg = document.getElementById('msg'), ld = document.getElementById('loading');
+  async function attempt(){
+    const pw = input.value.trim();
+    if (!pw) { msg.textContent = '请输入密码'; return; }
+    btn.disabled = true; ld.style.display = 'block'; msg.textContent = '';
+    try {
+      const html = await unlock(pw);
+      sessionStorage.setItem('fde_pw', pw);
+      ld.style.display = 'none'; show(html);
+    } catch(e) {
+      ld.style.display = 'none'; btn.disabled = false;
+      msg.textContent = '密码不正确，请重试'; input.select();
+    }
+  }
+  btn.addEventListener('click', attempt);
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') attempt(); });
+  input.focus();
+})();
+</script>
+</body></html>
